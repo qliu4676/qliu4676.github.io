@@ -11,6 +11,9 @@ let singleLayer = 'original';
 let fitted = false;
 let frame;
 const images = ['dust', 'original', 'infilled'];
+// Keep each view's preference while switching clouds or comparing RGB images.
+const guideVisibility = {planck: true, rgb: false};
+const viewMode = () => $('rgb').checked ? 'rgb' : 'planck';
 
 function polygon(group, vertices, style) {
   const shape = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -63,7 +66,8 @@ function drawMap() {
 }
 
 function loadingStatus() {
-  const visible = images.map($).filter(im => !im.hidden && !(im === $('dust') && fitted));
+  const visible = images.map($).filter(im => !im.hidden &&
+    (im === $('dust') ? !$('radiance').hidden : $('opacity').valueAsNumber > 0));
   const failed = visible.find(im => im.complete && !im.naturalWidth);
   const waiting = visible.find(im => !im.complete);
   $('loading').hidden = !(failed || waiting);
@@ -73,11 +77,35 @@ function loadingStatus() {
   }
 }
 
+function updateGuides() {
+  const visible = guideVisibility[viewMode()];
+  $('guides').checked = visible;
+  $('viewer').classList.toggle('hideGuides', !visible);
+  $('mapTitle').textContent = cloudName + (visible ? ' with ' +
+    current.fields.length + ' nominal UW fields and ' + current.points.length +
+    (current.points.length === 1 ? ' marked position.' : ' marked positions.') : ' mosaic footprint.');
+  if (active) {
+    $('mapTitle').textContent += ' Highlighted ' + active.id + ' covers ' + percent(active.pct) + ' of the mosaic.';
+  }
+}
+
+function updateOpacity() {
+  const pct = $('opacity').valueAsNumber;
+  // Composite the split pair once so the left side never blends with the right.
+  $('rgbImages').style.opacity = pct / 100;
+  $('opacityValue').textContent = pct + '%';
+  $('opacity').setAttribute('aria-valuetext', pct + '%');
+  $('radiance').hidden = fitted && pct === 100;
+  loadingStatus();
+}
+
 function refreshLayers() {
   const enabled = $('rgb').checked;
   const compare = $('compare').checked;
   if (!enabled) fitted = false;
   $('optical').hidden = !enabled;
+  $('adjustments').hidden = !enabled;
+  updateGuides();
   $('single').hidden = !enabled || compare;
   $('mix').hidden = $('divider').hidden = !compare;
   $('zoom').hidden = !enabled;
@@ -95,7 +123,6 @@ function refreshLayers() {
   $('showInfilled').setAttribute('aria-pressed', String(singleLayer === 'infilled'));
   updateCrop();
   updateSplit();
-  loadingStatus();
 }
 
 function updateCrop() {
@@ -108,7 +135,7 @@ function updateCrop() {
   });
   $('zoom').textContent = fitted ? 'Full field' : 'Fit mosaic';
   $('zoom').setAttribute('aria-pressed', String(fitted));
-  $('radiance').hidden = fitted;
+  updateOpacity();
   updateScale();
 }
 
@@ -177,9 +204,7 @@ function highlight(field) {
   $('selection').replaceChildren();
   $('clear').disabled = !field;
   $('mapLabel').hidden = !field;
-  $('mapTitle').textContent = cloudName + ' with ' +
-    current.fields.length + ' nominal UW fields and ' + current.points.length +
-    (current.points.length === 1 ? ' marked position.' : ' marked positions.');
+  updateGuides();
   if (!field) {
     const overview = document.createElement('strong');
     overview.textContent = current.fields.length + ' UW fields in view';
@@ -190,14 +215,12 @@ function highlight(field) {
   if (fitted && !field.pct) {
     fitted = false;
     updateCrop();
-    loadingStatus();
   }
   drawOutline($('focus'), field.poly);
   // Keep the label away from the highlighted field, especially in the corners.
   const centreX = field.poly.reduce((sum, p) => sum + p[0], 0) / field.poly.length;
   $('mapLabel').classList.toggle('right', centreX < current.size[0] / 2);
   $('mapLabel').textContent = field.id + ' · ' + percent(field.pct);
-  $('mapTitle').textContent += ' Highlighted ' + field.id + ' covers ' + percent(field.pct) + ' of the mosaic.';
   const label = document.createElement('strong');
   label.textContent = field.id + (field.keep ? ' · In mosaic' : ' · Other field');
   const coord = document.createElement('div');
@@ -207,7 +230,7 @@ function highlight(field) {
 }
 
 function show(name, id) {
-  if (!Object.hasOwn(clouds, name)) name = 'MBM54';
+  if (!Object.hasOwn(clouds, name)) name = 'MBM53';
   if (name !== cloudName) {
     cloudName = name;
     current = clouds[name];
@@ -253,8 +276,12 @@ $('zoom').addEventListener('click', () => {
   fitted = !fitted;
   if (fitted && active?.pct === 0) navigate(cloudName, null);
   updateCrop();
-  loadingStatus();
 });
+$('guides').addEventListener('change', () => {
+  guideVisibility[viewMode()] = $('guides').checked;
+  updateGuides();
+});
+$('opacity').addEventListener('input', updateOpacity);
 $('split').addEventListener('input', updateSplit);
 function drag(event) {
   const rect = $('optical').getBoundingClientRect();

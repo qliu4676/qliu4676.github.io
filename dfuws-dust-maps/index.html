@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>MBM 53 · Dragonfly dust maps</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="metadata.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<main id="viewer">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 42 36" width="38" height="34" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 14C13 4 6 2 3 4C-1 7 11 13 20 14ZM22 14C29 4 36 2 39 4C43 7 31 13 22 14Z"/>
+          <path d="M19.5 15C11 15 2 19 3 22C4 26 15 21 19.5 15ZM22.5 15C31 15 40 19 39 22C38 26 27 21 22.5 15Z"/>
+          <path d="M21 12v19" stroke-width="2.15"/>
+        </g><circle cx="21" cy="8" r="2.15" fill="currentColor"/>
+      </svg>
+      <h1>Dragonfly <span>Dust maps</span></h1>
+    </div>
+    <div class="headerActions">
+      <button id="notes" class="quiet" title="Guide to the maps" aria-label="Guide to the maps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>
+        <span>Guide</span>
+      </button>
+      <button id="full" class="quiet icon" title="Full screen" aria-label="Full screen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="toolbar">
+    <div class="fieldGroup">
+      <select aria-label="Cloud" id="field">
+        <option value="MBM1a">MBM 1a</option><option value="MBM3">MBM 3</option>
+        <option value="MBM53" selected>MBM 53</option>
+        <option value="MBM54">MBM 54</option><option value="MBM55">MBM 55</option>
+      </select>
+      <div class="switch" role="group" aria-label="Map units">
+        <button id="ebv" title="Reddening in magnitudes" aria-pressed="true">E(B−V)</button>
+        <button id="a550" title="Extinction at 550 nm in magnitudes" aria-pressed="false">A<sub>550</sub></button>
+      </div>
+    </div>
+    <div class="overlays">
+      <label class="check" title="Show individual Gaia XP stars in the selected quantity"><input id="stars" type="checkbox">Gaia XP stars</label>
+      <label class="check" title="Hatch regions of low optical support or extrapolated calibration in the Dragonfly maps"><input id="flag" type="checkbox">Quality flags</label>
+    </div>
+    <div class="navigation">
+      <button id="ridge" title="Show the central 3° × 3° comparison area" aria-pressed="false">Central 3°</button>
+      <div class="zoom" role="group" aria-label="Synchronized zoom">
+        <button id="less" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <output id="zoom">1×</output>
+        <button id="more" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      </div>
+      <button id="fit" title="Fit the full field (Home)">Fit</button>
+    </div>
+  </div>
+  <div id="starLegend" hidden>
+    <div class="starScale">
+      <span id="starQuantity">XP E(B−V)</span><span class="mono">0</span><div id="starBar"></div><span class="mono" id="sEnd">0.5+ mag</span>
+    </div>
+    <span id="starRead"></span>
+  </div>
+  <section id="plates" aria-label="Two synchronized sky maps">
+    <div id="loading" role="status">Reading maps…</div>
+  </section>
+  <div class="statusline">
+    <span id="position" class="mono">ICRS</span>
+    <span id="quality" class="warn" hidden></span>
+    <span id="span" class="mono"></span>
+    <button id="unpin" class="small" hidden>Unpin</button>
+  </div>
+  <section class="scaling" aria-label="Shared display scale">
+    <div class="scaleMenus">
+      <label>Color<select id="palette" aria-label="Color map">
+        <option value="inferno">Inferno</option><option value="magma">Magma</option>
+        <option value="viridis">Viridis</option><option value="cividis">Cividis</option>
+        <option value="gray">Gray</option>
+      </select></label>
+      <label>Stretch<select id="stretch">
+        <option value="linear">Linear</option><option value="asinh">Asinh</option>
+        <option value="sqrt">Square root</option><option value="log">Log</option>
+      </select></label>
+    </div>
+    <div class="rangeControl">
+      <label class="limit"><span>Min (mag)</span><input id="vmin" type="text" inputmode="decimal" value="0.00" aria-label="Minimum in magnitudes"></label>
+      <div class="scaleGraph" id="graph" title="Drag horizontally to move the range, vertically to change contrast. Double-click to reset.">
+        <div id="colorBar"></div>
+        <div id="ticks" class="mono"><span></span><span></span><span></span></div>
+      </div>
+      <label class="limit"><span>Max (mag)</span><input id="vmax" type="text" inputmode="decimal" value="0.50" aria-label="Maximum in magnitudes"></label>
+    </div>
+    <div class="extras">
+      <button id="auto" title="Use a common range based on the 0.5th and 99.5th percentiles">Auto</button>
+      <button id="reset" title="Restore the default scale, color and stretch">Reset</button>
+    </div>
+  </section>
+  <div class="hints"><span class="desktop">Scroll to zoom · Drag to pan · Click to pin</span><span class="mobile">Pinch to zoom · Tap to pin · Swipe headings to scroll</span>
+    <span>Drag the color scale to adjust contrast</span>
+    <span>N up · E left · 15″ pixels</span>
+  </div>
+</main>
+<template id="plate">
+  <article class="panel">
+    <div class="heading">
+      <select aria-label="Reference map"></select><output class="value mono"></output>
+    </div>
+    <div class="sky" tabindex="0">
+      <canvas></canvas>
+      <div class="cursor" hidden></div>
+      <div class="ruler"></div>
+    </div>
+  </article>
+</template>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="dialogHead">
+    <h2 id="guideTitle">Reading the maps</h2>
+    <form method="dialog"><button class="icon" aria-label="Close guide">×</button></form>
+  </div>
+  <p>Compare the same sky on a shared color scale. The menu above the left map selects a reference. The right map shows the corresponding Dragonfly reconstruction using <i>g</i> and <i>r</i> scattered light. North is up and east is left.</p>
+  <h3>Reddening · E(B−V)</h3>
+  <p><b>Planck</b> shows the published thermal-model reddening from <a href="https://doi.org/10.1051/0004-6361/201323195" target="_blank" rel="noopener">Planck Collaboration XI</a>. <b>SFD98</b> shows the original infrared map of <a href="https://doi.org/10.1086/305772" target="_blank" rel="noopener">Schlegel, Finkbeiner &amp; Davis</a>.</p>
+  <p><b>LAMOST + Gaia XP</b> shows the cumulative reddening from <a href="https://doi.org/10.3847/1538-4365/adea39" target="_blank" rel="noopener">Wang et al. (2025)</a> to the farthest reliable distance in each direction. The map uses LAMOST spectroscopy and Gaia photometry.</p>
+  <p><b>Dragonfly</b> adds optical detail to a calibration based on Planck and synthetic stellar reddening from Gaia XP curves. The diffuse background follows Planck. A temperature correction in denser regions assumes partial shielding. Wang stars were reserved for validation.</p>
+  <h3>Extinction · A<sub>550</sub></h3>
+  <p><b>Planck · XP calibrated</b> uses our local calibration of Planck reddening and dust temperature to Gaia XP extinction at 550 nm. <b>Dragonfly</b> also uses the optical structure. Both maps include a smooth spatial calibration.</p>
+  <p><b>SFD98 · R<sub>V</sub> = 3.1</b> shows 3.1 × E(B−V) from SFD98. This estimates broad-band A<sub>V</sub>, an approximation to monochromatic A<sub>550</sub>. <b>Gaia XP · integrated</b> shows the <a href="https://doi.org/10.1126/science.ado9787" target="_blank" rel="noopener">Zhang &amp; Green (2025)</a> cumulative stellar map to 4.93 kpc.</p>
+  <h3>Reading the detail</h3>
+  <p>The grids have 15″ pixels. Dragonfly uses optical structure on scales down to 45″ where the signal permits. Resolution approaches 5′ in faint or masked regions. <b>Quality flags</b> mark limited optical support and extrapolation with cyan hatching. Treat the highest peaks and the absolute reddening of dense regions as provisional.</p>
+  <p><b>Gaia XP stars</b> use a separate blue-to-mint scale. The overlay shows synthetic E(B−V) or A<sub>550</sub> for individual stars in each footprint, including overlapping fields. Stars sample finite distances and some entered the map calibration.</p>
+  <p><a href="https://qliu4676.github.io/" target="_blank" rel="noopener">Qing Liu</a> · Dragonfly Ultra Wide Survey</p>
+</dialog>
+<noscript>Enable JavaScript to view the maps.</noscript>
+</body></html>

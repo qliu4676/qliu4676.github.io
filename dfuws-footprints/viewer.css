@@ -48,7 +48,7 @@ figure { min-width: 0; --aspect: 1.52; }
 #switches { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; }
 #switches .compact { display: none; }
 #zoom { margin-left: auto; }
-#adjustments { display: grid; align-items: center; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: clamp(18px, 4%, 36px); flex-basis: 100%; min-width: 0; }
+#adjustments { display: grid; align-items: center; grid-template-columns: repeat(2, minmax(0, 320px)); gap: clamp(18px, 4%, 36px); flex-basis: 100%; min-width: 0; }
 #single { display: flex; justify-self: start; border-radius: 6px; background: var(--panel); }
 #single button { border-color: transparent; }
 #single button[aria-pressed=true], #zoom[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--selected); }
@@ -167,7 +167,9 @@ summary { color: var(--muted); padding: 9px 0; font-size: 14px; }
   #switches { flex-basis: 100%; justify-content: space-between; gap: 4px 8px; }
   #adjustments { display: contents; }
   #single, #mix { flex-basis: 100%; }
+  #split { max-width: min(60%, 220px); }
   #opacityControl { flex: 1; }
+  #opacity { max-width: min(43%, 160px); }
   #zoom { order: 1; }
 }
 @media (max-width: 485px) {

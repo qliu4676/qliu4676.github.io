@@ -277,8 +277,8 @@ function prepareOverlay(b,w,h,dpr){
     // stellar color scale follows the active unit.
     overlay.width=w;overlay.height=h;
     const c=overlay.getContext('2d');
-    c.globalAlpha=clamp(.65+.105*zoom,.75,1);
-    const scale=w/b.w, radius=Math.min(5.5,Math.max(1.02,1.21*(w/dpr/425)**.45)*Math.pow(zoom,.55))*dpr;
+    c.globalAlpha=clamp(.74+.10*zoom,.84,1);
+    const scale=w/b.w, radius=.84*Math.min(5.5,Math.max(1.02,1.21*(w/dpr/425)**.45)*Math.pow(zoom,.55))*dpr;
     const index=unit==='E'?4:2, upper=unit==='E' ? .5 : 1.2;
     const swatches=Array.from({length:64},()=>new Path2D());
     for(let i=0;i<stars.length;i+=5) {

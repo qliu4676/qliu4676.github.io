@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noimageindex">
-  <title>DFUWS footprints on Planck dust radiance · Qing Liu</title>
-  <meta name="description" content="Compare Dragonfly Ultra Wide Survey field footprints with Planck dust radiance around five MBM clouds. Inspect the planned mosaics and individual field overlaps.">
+  <title>DFUWS footprints on Planck</title>
+  <meta name="description" content="Explore five MBM clouds on Planck dust radiance and compare original and infilled Dragonfly Ultra Wide Survey mosaics.">
   <link rel="icon" href="../images/thumbs/gal_icon2.png">
-  <link rel="stylesheet" href="viewer.css">
-  <script defer src="footprints.js"></script>
-  <script defer src="viewer.js"></script>
+  <link rel="stylesheet" href="viewer.css?v=2">
+  <script defer src="footprints.js?v=2"></script>
+  <script defer src="viewer.js?v=2"></script>
 </head>
 <body>
   <main>
@@ -18,12 +18,11 @@
         <a href="../index.html">Qing Liu</a><span aria-hidden="true">/</span>
         <a href="../dfuws-cirrus-viewer/">DFUWS Cirrus Viewer</a>
       </nav>
-      <h1>DFUWS footprints on Planck dust radiance</h1>
-      <button id="copy" type="button">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M10 14l4-4M9 8l2-2 2-2a5 5 0 017 7l-4 4M15 16l-2 2-2 2a5 5 0 01-7-7l4-4"/>
-        </svg><span aria-live="polite">Copy view link</span>
-      </button>
+      <h1>DFUWS footprints on Planck</h1>
+      <a id="legacy" target="_blank" rel="noopener noreferrer">
+        DESI Legacy Survey
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+      </a>
     </header>
     <noscript>Enable JavaScript to display the projected field outlines.</noscript>
     <div class="toolbar">
@@ -38,37 +37,58 @@
     </div>
 
     <div class="workspace">
-      <figure>
+      <figure id="viewer">
+        <div class="layers" role="group" aria-label="Image layers">
+          <label><input id="rgb" type="checkbox" autocomplete="off">RGB mosaic</label>
+          <label><input id="compare" type="checkbox" autocomplete="off">Compare</label>
+          <div id="single" role="group" aria-label="RGB image" hidden>
+            <button type="button" aria-pressed="true" id="showOriginal">Original</button>
+            <button type="button" aria-pressed="false" id="showInfilled">Infilled</button>
+          </div>
+          <div id="mix" hidden>
+            <span>Original</span>
+            <input id="split" type="range" min="0" max="100" step="0.1" value="50" aria-label="Original on the left, Infilled on the right">
+            <span>Infilled</span>
+          </div>
+          <button type="button" id="zoom" hidden aria-pressed="false">Fit mosaic</button>
+        </div>
         <div id="sky">
-          <img id="dust" alt="">
-          <svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="mapTitle" preserveAspectRatio="none">
-            <title id="mapTitle">DFUWS coverage</title>
-            <defs>
-              <pattern id="stripes" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
-                <rect width="4" height="4" fill="#050914" opacity=".58"/>
-                <rect width="1.8" height="4" fill="#82f1fa"/>
-              </pattern>
-            </defs>
-            <g id="faint"></g>
-            <g id="gaps"></g>
-            <g id="mosaic"></g>
-            <g id="focus"></g>
-          </svg>
-          <div id="markers" aria-hidden="true"></div>
+          <div id="plane">
+            <img id="dust" alt="" draggable="false">
+            <div id="optical" hidden>
+              <img id="infilled" alt="Infilled Dragonfly RGB mosaic" hidden draggable="false">
+              <img id="original" alt="Original Dragonfly RGB mosaic" hidden draggable="false">
+              <i id="divider" hidden aria-hidden="true"></i>
+            </div>
+            <svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="mapTitle" preserveAspectRatio="none">
+              <title id="mapTitle">DFUWS coverage</title>
+              <defs>
+                <pattern id="stripes" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+                  <rect width="4" height="4" fill="#050914" opacity=".58"/>
+                  <rect width="1.8" height="4" fill="#82f1fa"/>
+                </pattern>
+              </defs>
+              <g id="faint"></g>
+              <g id="gaps"></g>
+              <g id="mosaic"></g>
+              <g id="focus"></g>
+            </svg>
+            <div id="markers" aria-hidden="true"></div>
+          </div>
           <span id="mapLabel" hidden></span>
           <span id="scale"><i></i>1°</span>
           <span class="direction" aria-label="East left, north up">E ← &nbsp; N ↑</span>
-          <span id="loading" role="status">Loading radiance map…</span>
+          <span id="loading" role="status">Loading Planck…</span>
         </div>
         <div class="metadata">
           <div id="readout" class="numeric"></div>
-          <div class="colour">
-            <span>Radiance <span class="units">(10⁻⁷ W m⁻² sr⁻¹)</span></span>
+          <div class="colour" id="radiance">
+            <span>Radiance <span class="units">(10⁻⁷ W m⁻² sr⁻¹)</span> · asinh</span>
             <span class="ramp"><span id="low"></span><i></i><span id="high"></span></span>
           </div>
         </div>
         <figcaption>
-          <span><i class="outline"></i>Planned mosaic</span>
+          <span><i class="outline"></i>Mosaic</span>
           <span><i class="field"></i>UW fields</span>
           <span><i class="selected"></i>Highlight</span>
           <span><i class="circle"></i>View centre</span>
@@ -82,23 +102,15 @@
           <h2>UW fields</h2>
           <button type="button" id="clear" disabled>Clear highlight</button>
         </div>
-        <p id="coverage"></p>
-        <p id="notice" hidden></p>
         <div id="selection" aria-live="polite" aria-atomic="true"></div>
-        <div class="row label"><span id="keptLabel">Planned fields</span><span>Share of mosaic</span></div>
-        <div class="fields" id="planned" role="group" aria-label="Fields in the plan"></div>
+        <div class="row label"><span id="keptLabel">Mosaic fields</span><span>Share of mosaic</span></div>
+        <div class="fields" id="included" role="group" aria-label="Fields used in the mosaic"></div>
         <details id="extras">
           <summary id="othersLabel">Other fields in view</summary>
-          <div class="fields" id="other" role="group" aria-label="Fields outside the plan"></div>
+          <div class="fields" id="other" role="group" aria-label="Other fields in view"></div>
         </details>
       </aside>
     </div>
-
-    <footer>
-      <p><strong>Planck R1.20</strong> · Dust radiance in <em>afmhot</em> with a logarithmic stretch per cloud. The scale shows the limits of the colour range.</p>
-      <p><strong>DFUWS</strong> · Nominal footprints on a north-up ICRS tangent plane. Percentages measure the fraction of the mosaic covered by each field. Actual exposure can vary.</p>
-      <p id="rule"></p>
-    </footer>
   </main>
 </body>
 </html>

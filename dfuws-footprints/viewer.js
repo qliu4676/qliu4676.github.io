@@ -1,13 +1,16 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const {clouds, cuts} = footprints;
+const {clouds} = footprints;
 const fmt = n => Number(n.toFixed(5)).toString();
 const percent = n => n ? (n < .1 ? n.toFixed(3) : n.toFixed(1)) + '%' : '0%';
 const coordinates = (ra, dec) => 'RA ' + ra.toFixed(4) + '°  Dec ' + (dec < 0 ? '' : '+') + dec.toFixed(4) + '°';
 const fieldButtons = new Map();
 let cloudName, current, active;
-let copyTimer;
+let singleLayer = 'original';
+let fitted = false;
+let frame;
+const images = ['dust', 'original', 'infilled'];
 
 function polygon(group, vertices, style) {
   const shape = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -24,11 +27,19 @@ function drawOutline(group, vertices) {
 
 function drawMap() {
   const [width, height] = current.size;
-  $('sky').style.aspectRatio = width + '/' + height;
+  // The FITS image edges are projected into the same TAN plane as the field polygons.
+  const [[left, bottom], , [right, top]] = current.frame;
+  frame = {left, top, width: right - left, height: bottom - top};
+  Object.assign($('optical').style, {
+    left: 100 * left / width + '%', top: 100 * top / height + '%',
+    width: 100 * frame.width / width + '%', height: 100 * frame.height / height + '%'
+  });
   $('map').setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-  $('loading').textContent = 'Loading radiance map…';
-  $('loading').hidden = false;
-  $('dust').src = cloudName + '.png';
+  $('dust').src = cloudName + '.png?v=2';
+  const zoom = Math.max(...current.degrees) > 5 ? 7 : 8;
+  const params = new URLSearchParams({ra: current.ra, dec: current.dec, layer: 'ls-dr9', zoom});
+  $('legacy').href = 'https://www.legacysurvey.org/viewer?' + params;
+  $('legacy').title = 'View ' + cloudName + ' in the DESI Legacy Survey Viewer';
   $('low').textContent = current.stretch[0].toFixed(2);
   $('high').textContent = current.stretch[1].toFixed(2);
   $('frameInfo').textContent = cloudName + '  ·  ' + current.degrees.map(d => fmt(d) + '°').join(' × ') +
@@ -48,12 +59,68 @@ function drawMap() {
   $('altLegend').hidden = !current.points.some(p => p.alt);
   $('gapLegend').hidden = !current.gaps.length;
   resetReadout();
+  refreshLayers();
+}
+
+function loadingStatus() {
+  const visible = images.map($).filter(im => !im.hidden && !(im === $('dust') && fitted));
+  const failed = visible.find(im => im.complete && !im.naturalWidth);
+  const waiting = visible.find(im => !im.complete);
+  $('loading').hidden = !(failed || waiting);
+  if (failed || waiting) {
+    const name = (failed || waiting).id === 'dust' ? 'Planck' : 'RGB';
+    $('loading').textContent = failed ? name + ' unavailable' : 'Loading ' + name + '…';
+  }
+}
+
+function refreshLayers() {
+  const enabled = $('rgb').checked;
+  const compare = $('compare').checked;
+  if (!enabled) fitted = false;
+  $('optical').hidden = !enabled;
+  $('single').hidden = !enabled || compare;
+  $('mix').hidden = $('divider').hidden = !compare;
+  $('zoom').hidden = !enabled;
+  $('optical').classList.toggle('comparing', compare);
+  for (const layer of ['original','infilled']) {
+    const im = $(layer);
+    im.hidden = !enabled || (!compare && singleLayer !== layer);
+    const url = 'rgb/' + cloudName + '-' + layer + '.jpg';
+    if (im.getAttribute('src') !== url) {
+      im.removeAttribute('src');
+      if (!im.hidden) im.src = url;
+    }
+  }
+  $('showOriginal').setAttribute('aria-pressed', String(singleLayer === 'original'));
+  $('showInfilled').setAttribute('aria-pressed', String(singleLayer === 'infilled'));
+  updateCrop();
+  updateSplit();
+  loadingStatus();
+}
+
+function updateCrop() {
+  const [width,height] = current.size;
+  const box = fitted ? frame : {left:0, top:0, width, height};
+  $('viewer').style.setProperty('--aspect', box.width / box.height);
+  Object.assign($('plane').style, {
+    width: 100 * width / box.width + '%', height: 100 * height / box.height + '%',
+    left: -100 * box.left / box.width + '%', top: -100 * box.top / box.height + '%'
+  });
+  $('zoom').textContent = fitted ? 'Full field' : 'Fit mosaic';
+  $('zoom').setAttribute('aria-pressed', String(fitted));
+  $('radiance').hidden = fitted;
   updateScale();
+}
+
+function updateSplit() {
+  const pct = $('split').value;
+  $('optical').style.setProperty('--cut', pct + '%');
+  $('split').setAttribute('aria-valuetext', Math.round(pct) + '% Original, ' + (100-Math.round(pct)) + '% Infilled');
 }
 
 function updateScale() {
   $('scale').querySelector('i').style.width =
-    ($('sky').clientWidth / (current.size[0] * current.pixelDeg)) + 'px';
+    ($('plane').getBoundingClientRect().width / (current.size[0] * current.pixelDeg)) + 'px';
 }
 
 function resetReadout() {
@@ -62,7 +129,7 @@ function resetReadout() {
 
 // Inverse north-up TAN projection. The cursor is measured from the displayed frame centre.
 function skyCoordinates(event) {
-  const rect = $('sky').getBoundingClientRect();
+  const rect = $('plane').getBoundingClientRect();
   const rad = Math.PI / 180;
   const x = (.5 - (event.clientX - rect.left) / rect.width) * current.size[0] * current.pixelDeg * rad;
   const y = (.5 - (event.clientY - rect.top) / rect.height) * current.size[1] * current.pixelDeg * rad;
@@ -75,17 +142,13 @@ function skyCoordinates(event) {
 
 function listFields() {
   fieldButtons.clear();
-  $('planned').replaceChildren();
+  $('included').replaceChildren();
   $('other').replaceChildren();
   $('extras').open = false;
   const kept = current.fields.filter(f => f.keep).length;
-  $('keptLabel').textContent = 'In plan (' + kept + ')';
+  $('keptLabel').textContent = 'Used in mosaic (' + kept + ')';
   $('othersLabel').textContent = 'Other fields in view (' + (current.fields.length - kept) + ')';
   $('extras').hidden = current.fields.length === kept;
-  $('coverage').textContent = 'The ' + kept + ' planned fields cover ' +
-    (current.covered === 100 ? '100' : current.covered.toFixed(2)) + '% of the mosaic together.';
-  $('notice').hidden = !current.gaps.length;
-  $('notice').textContent = current.gaps.length ? 'Hatching marks the gap outside the planned fields.' : '';
   for (const field of current.fields) {
     const key = document.createElement('button');
     key.type = 'button';
@@ -102,7 +165,7 @@ function listFields() {
         $('sky').scrollIntoView({block: 'nearest'});
       }
     });
-    $(field.keep ? 'planned' : 'other').append(key);
+    $(field.keep ? 'included' : 'other').append(key);
     fieldButtons.set(field.id, key);
   }
 }
@@ -114,43 +177,33 @@ function highlight(field) {
   $('selection').replaceChildren();
   $('clear').disabled = !field;
   $('mapLabel').hidden = !field;
-  $('mapTitle').textContent = cloudName + ' on Planck dust radiance with ' +
+  $('mapTitle').textContent = cloudName + ' with ' +
     current.fields.length + ' nominal UW fields and ' + current.points.length +
     (current.points.length === 1 ? ' marked position.' : ' marked positions.');
   if (!field) {
     const overview = document.createElement('strong');
     overview.textContent = current.fields.length + ' UW fields in view';
-    $('selection').append(overview, 'Each faint outline marks a survey field. Choose a field below to highlight it and see its centre.');
+    $('selection').append(overview);
     return;
   }
   if (!field.keep) $('extras').open = true;
+  if (fitted && !field.pct) {
+    fitted = false;
+    updateCrop();
+    loadingStatus();
+  }
   drawOutline($('focus'), field.poly);
   // Keep the label away from the highlighted field, especially in the corners.
   const centreX = field.poly.reduce((sum, p) => sum + p[0], 0) / field.poly.length;
   $('mapLabel').classList.toggle('right', centreX < current.size[0] / 2);
-  $('mapLabel').textContent = field.id + ' · ' + percent(field.pct) + (field.keep ? '' : ' · Outside plan');
+  $('mapLabel').textContent = field.id + ' · ' + percent(field.pct);
   $('mapTitle').textContent += ' Highlighted ' + field.id + ' covers ' + percent(field.pct) + ' of the mosaic.';
   const label = document.createElement('strong');
-  label.textContent = field.id + (field.keep ? ' · In plan' : ' · Outside plan');
+  label.textContent = field.id + (field.keep ? ' · In mosaic' : ' · Other field');
   const coord = document.createElement('div');
   coord.className = 'numeric';
   coord.textContent = coordinates(field.ra, field.dec);
-  const note = document.createElement('div');
-  if (field.pct === 0) {
-    note.textContent = 'Visible in the surrounding sky, outside the mosaic.';
-  } else {
-    const strip = field.aspect >= cuts.strip_ratio;
-    const min = strip ? cuts.strip_pct : cuts.min_pct;
-    note.textContent = 'Overlap ' + percent(field.pct) + ' · ' + field.aspect.toFixed(2) + ':1' +
-      (strip ? ' strip' : '') + ' · ' + min + '% minimum';
-  }
-  $('selection').append(label, coord, note);
-  if (field.pct > 0) {
-    const hits = document.createElement('div');
-    hits.textContent = field.rows.length ? 'Sheet ' + (field.rows.length > 1 ? 'rows ' : 'row ') +
-      field.rows.join(', ').replace(/(\d+)alt/g, '$1 alt') : 'Mosaic margin only';
-    $('selection').append(hits);
-  }
+  $('selection').append(label, coord);
 }
 
 function show(name, id) {
@@ -165,7 +218,6 @@ function show(name, id) {
     listFields();
   }
   highlight(current.fields.find(f => f.id === id) || null);
-  $('copy').querySelector('span').textContent = 'Copy view link';
 }
 
 function navigate(name, id) {
@@ -179,29 +231,50 @@ function fromLink() {
   if (name !== cloudName || id !== active?.id) show(name, id);
 }
 
-$('dust').addEventListener('load', () => { $('loading').hidden = true; });
-$('dust').addEventListener('error', () => { $('loading').textContent = 'Radiance map unavailable'; });
+for (const id of images) {
+  $(id).addEventListener('load', loadingStatus);
+  $(id).addEventListener('error', loadingStatus);
+}
+$('rgb').addEventListener('change', () => {
+  if (!$('rgb').checked) $('compare').checked = false;
+  refreshLayers();
+});
+$('compare').addEventListener('change', () => {
+  if ($('compare').checked) $('rgb').checked = true;
+  refreshLayers();
+});
+for (const layer of ['Original', 'Infilled']) {
+  $('show' + layer).addEventListener('click', () => {
+    singleLayer = layer.toLowerCase();
+    refreshLayers();
+  });
+}
+$('zoom').addEventListener('click', () => {
+  fitted = !fitted;
+  if (fitted && active?.pct === 0) navigate(cloudName, null);
+  updateCrop();
+  loadingStatus();
+});
+$('split').addEventListener('input', updateSplit);
+function drag(event) {
+  const rect = $('optical').getBoundingClientRect();
+  $('split').value = 100 * (event.clientX - rect.left) / rect.width;
+  updateSplit();
+}
+$('optical').addEventListener('pointerdown', event => {
+  if (!$('compare').checked || !event.isPrimary || event.button !== 0) return;
+  $('optical').setPointerCapture(event.pointerId);
+  drag(event);
+});
+$('optical').addEventListener('pointermove', event => {
+  if ($('compare').checked && $('optical').hasPointerCapture(event.pointerId)) drag(event);
+});
 $('sky').addEventListener('pointermove', skyCoordinates);
 $('sky').addEventListener('pointerleave', resetReadout);
 for (const button of $('targets').children) {
   button.addEventListener('click', () => navigate(button.textContent, null));
 }
 $('clear').addEventListener('click', () => navigate(cloudName, null));
-$('copy').addEventListener('click', async () => {
-  const link = location.href.split('#')[0] + '#' + cloudName + (active ? '/' + active.id : '');
-  try {
-    await navigator.clipboard.writeText(link);
-    const label = $('copy').querySelector('span');
-    label.textContent = 'Link copied';
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { label.textContent = 'Copy view link'; }, 2000);
-  } catch {
-    window.prompt('Copy this link to share the current view', link);
-  }
-});
-$('rule').textContent = 'The plan includes overlaps of at least ' + cuts.min_pct + '%, or ' +
-  cuts.strip_pct + '% for strips. A strip has a minimum-area bounding rectangle at least ' +
-  cuts.strip_ratio + ' times as long as it is wide.';
 window.addEventListener('hashchange', fromLink);
 fromLink();
 new ResizeObserver(updateScale).observe($('sky'));
